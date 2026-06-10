@@ -65,8 +65,22 @@
         }
     }
 
-    // Initialize mock image on load
+    // Simulate a noisy/worn document — add this temporarily to test denoise threshold
+    function addNoise(canvas, ctx) {
+        const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const data = imageData.data;
+        for (let i = 0; i < data.length; i += 4) {
+            const noise = (Math.random() - 0.5) * 80; // ±40 grain
+            data[i]     = Math.min(255, Math.max(0, data[i]     + noise));
+            data[i + 1] = Math.min(255, Math.max(0, data[i + 1] + noise));
+            data[i + 2] = Math.min(255, Math.max(0, data[i + 2] + noise));
+        }
+        ctx.putImageData(imageData, 0, 0);
+    }
+
+    // Call it after generating the mock page
     generateSkewedMockPage();
+    addNoise(inputCanvas, ctxInput); // ← add this line
 
     // 2. Trigger the test through the Web Worker
     runBtn.addEventListener('click', async () => {
@@ -89,11 +103,11 @@
             console.log("B4 RESULT...");
             // Pass to your actual Week 2 Orchestrator pipeline
             const result = await orchestrator.processPage(
-                1, // page index
+                1,
                 bufferCopy,
                 inputCanvas.width,
                 inputCanvas.height,
-                { deskew: true, denoise: false } // Explicitly keep denoise off
+                { deskew: true, denoise: true }
             );
 
             // Log result
