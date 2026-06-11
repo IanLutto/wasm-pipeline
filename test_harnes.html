@@ -88,12 +88,14 @@
             data[i + 2] = Math.min(255, Math.max(0, data[i + 2] + noise));
         }
         ctx.putImageData(imageData, 0, 0);
+
+        console.log("Noise ADDED!!")
     }
 
     // Call it after generating the mock page
     generateSkewedMockPage();
     // addNoise(inputCanvas, ctxInput); // comment out to test without noise
-    // addNoise2Point0(inputCanvas, ctxOutput);
+    addNoise2Point0(inputCanvas, ctxInput);
 
     // 2. Trigger the test through the Web Worker
     runBtn.addEventListener('click', async () => {
