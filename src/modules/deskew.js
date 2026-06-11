@@ -67,17 +67,30 @@ function deskewDocument(cv, src) {
         let angle = rotatedRect.angle;
 
         // 5. Normalise angle (OpenCV convention quirks)
+        // minAreaRect returns angles in (-90°, 0°]. For near-straight documents
+        // this can produce values like -89.8° which after normalisation become
+        // 0.2° — safe to skip. The +90 adjustment handles landscape-oriented rects.
         if (angle < -45) angle += 90;
 
         console.log(`[deskew] Angle: ${rotatedRect.angle.toFixed(2)}° → normalised: ${angle.toFixed(2)}°`);
 
-        // 6. Skip trivial rotations
-        if (Math.abs(angle) < 0.3) {
+        // 6. Skip imperceptible rotations — anything under 1° is not worth
+        // correcting and avoids unnecessary resampling artefacts on straight docs
+        if (Math.abs(angle) < 1.0) {
             console.log('[deskew] Angle below threshold — returning clone.');
             return src.clone();
         }
 
-        // 7. Build rotation matrix and apply
+        // 7. Guard against bad detection — angles above 45° almost always mean
+        // the contour detection went wrong (e.g. a mostly blank page, a photo,
+        // or a document with large dark borders confusing minAreaRect).
+        // Better to return untouched than to apply a destructive rotation.
+        if (Math.abs(angle) > 45) {
+            console.warn(`[deskew] Angle ${angle.toFixed(2)}° exceeds safe range — skipping.`);
+            return src.clone();
+        }
+
+        // 8. Build rotation matrix and apply
         const center      = new cv.Point(src.cols / 2, src.rows / 2);
         M                 = cv.getRotationMatrix2D(center, angle, 1.0);
         const dsize       = new cv.Size(src.cols, src.rows);
@@ -88,7 +101,7 @@ function deskewDocument(cv, src) {
         rotated = new cv.Mat();
         cv.warpAffine(src, rotated, M, dsize, cv.INTER_LINEAR, cv.BORDER_CONSTANT, borderColor);
 
-        // 8. Auto-crop white borders using contours on the rotated image
+        // 9. Auto-crop white borders using contours on the rotated image
         gray2   = new cv.Mat();
         binary2 = new cv.Mat();
         cv.cvtColor(rotated, gray2, cv.COLOR_RGBA2GRAY);
