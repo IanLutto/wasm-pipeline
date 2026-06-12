@@ -145,6 +145,7 @@
         <label><input type="checkbox" id="optDeskew" checked> Deskew</label>
         <label><input type="checkbox" id="optDenoise" checked> Denoise</label>
         <label><input type="checkbox" id="optEnhance" checked> Enhance</label>
+        <label><input type="checkbox" id="optCompress" checked> Compress</label>
         <label><input type="checkbox" id="optNoise"> Add test noise</label>
     </div>
 </div>
@@ -168,6 +169,18 @@
     <div class="stat-box">
         <div class="label">Sharpness</div>
         <div class="value" id="statSharpness">—</div>
+    </div>
+    <div class="stat-box">
+        <div class="label">Compression</div>
+        <div class="value" id="statCompression">—</div>
+    </div>
+    <div class="stat-box">
+        <div class="label">Before compress</div>
+        <div class="value" id="statOriginalSize">—</div>
+    </div>
+    <div class="stat-box">
+        <div class="label">After compress</div>
+        <div class="value" id="statCompressedSize">—</div>
     </div>
 </div>
 
@@ -203,6 +216,8 @@
     const optDeskew      = document.getElementById('optDeskew');
     const optDenoise     = document.getElementById('optDenoise');
     const optNoise       = document.getElementById('optNoise');
+    const optEnhance     = document.getElementById('optEnhance');
+    const optCompress    = document.getElementById('optCompress');
 
     // ── Helpers ───────────────────────────────────────────────────────────────
     function setStatus(msg, type = '') {
@@ -322,6 +337,7 @@
             deskew:  optDeskew.checked,
             denoise: optDenoise.checked,
             enhance: optEnhance.checked,
+            compress: optCompress.checked,
         };
 
         console.log('[harness] Running pipeline with options:', options);
@@ -339,21 +355,50 @@
 
             const elapsed = Math.round(performance.now() - startTime);
 
-            // Render output
-            outputCanvas.width  = result.width;
-            outputCanvas.height = result.height;
-            const outputImgData = ctxOutput.createImageData(result.width, result.height);
-            outputImgData.data.set(new Uint8ClampedArray(result.rgbaArrayBuffer));
-            ctxOutput.putImageData(outputImgData, 0, 0);
+            // ── Render output canvas ──────────────────────────────────────
+            if (result.compressStats) {
+                const blob = new Blob([result.rgbaArrayBuffer], { type: 'image/jpeg' });
+                const url  = URL.createObjectURL(blob);
+                const img  = new Image();
+                img.onload = () => {
+                    outputCanvas.width  = img.naturalWidth;
+                    outputCanvas.height = img.naturalHeight;
+                    ctxOutput.drawImage(img, 0, 0);
+                    URL.revokeObjectURL(url);
+                    document.getElementById('statOutput').textContent =
+                        `${img.naturalWidth} × ${img.naturalHeight}`;
+                };
+                img.src = url;
+            } else {
+                outputCanvas.width  = result.width;
+                outputCanvas.height = result.height;
+                const outputImgData = ctxOutput.createImageData(result.width, result.height);
+                outputImgData.data.set(new Uint8ClampedArray(result.rgbaArrayBuffer));
+                ctxOutput.putImageData(outputImgData, 0, 0);
+                document.getElementById('statOutput').textContent =
+                    `${result.width} × ${result.height}`;
+            }
 
             showOutputCanvas();
 
-            // Update stats
-            document.getElementById('statOutput').textContent  = `${result.width} × ${result.height}`;
+            // ── Stats ─────────────────────────────────────────────────────
             document.getElementById('statTime').textContent    = `${elapsed}ms`;
-
-            // Pull sharpness score from console — worker logs it, we re-read from result metadata if available
             document.getElementById('statSharpness').textContent = options.denoise ? 'See console' : 'N/A';
+
+            if (result.compressStats) {
+                const { originalSize, compressedSize, ratio } = result.compressStats;
+                const originalKB   = (originalSize   / 1024).toFixed(1);
+                const compressedKB = (compressedSize / 1024).toFixed(1);
+
+                document.getElementById('statCompression').textContent =
+                    `${ratio}% smaller`;
+                document.getElementById('statOriginalSize').textContent =
+                    `${originalKB} KB`;
+                document.getElementById('statCompressedSize').textContent =
+                    `${compressedKB} KB`;
+            } else {
+                document.getElementById('statCompression').textContent = 'Off';
+            }
 
             setStatus(`Done in ${elapsed}ms — ${result.width}×${result.height}px`, 'success');
             console.log('[harness] Pipeline complete:', result);

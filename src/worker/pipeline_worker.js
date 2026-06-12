@@ -132,8 +132,9 @@ console.log('[worker] Classic worker loaded. Booting OpenCV.js...');
 importScripts('../modules/deskew.js');
 importScripts('../modules/denoise.js');
 importScripts('../modules/enhance.js');
+importScripts('../modules/compress.js');
 
-console.log('[worker] Pipeline modules loaded: deskew, denoise, enhance');
+console.log('[worker] Pipeline modules loaded: deskew, denoise, enhance, compress');
 
 // ─── OpenCV.js bootstrap ──────────────────────────────────────────────────────
 
@@ -153,7 +154,7 @@ console.log('[worker] opencv.js executed, waiting for WASM runtime...');
 
 // ─── Message handler ──────────────────────────────────────────────────────────
 
-self.onmessage = function (event) {
+self.onmessage = async function (event) {
     const { type, payload } = event.data;
     if (type !== 'PROCESS_PAGE') return;
 
@@ -234,17 +235,34 @@ self.onmessage = function (event) {
         srcMat.delete();
         finalMat.delete();
 
+        // ── Compress ─────────────────────────────────────────────────
+        let transferBuffer = outputView.buffer;
+        let compressStats  = null;
+
+        if (options.compress) {
+            const compressed  = await compressPage(outputView.buffer, outWidth, outHeight);
+            transferBuffer    = compressed.arrayBuffer;
+            compressStats     = {
+                originalSize:   compressed.originalSize,
+                compressedSize: compressed.compressedSize,
+                ratio:          compressed.ratio
+            };
+            console.log('[worker] Compress stage complete');
+        }
+        // ─────────────────────────────────────────────────────────────
+
         self.postMessage(
             {
                 type: 'PAGE_DONE',
                 payload: {
                     pageIndex,
-                    rgbaArrayBuffer: outputView.buffer,
-                    width:  outWidth,
-                    height: outHeight
+                    rgbaArrayBuffer: transferBuffer,
+                    width:           outWidth,
+                    height:          outHeight,
+                    compressStats
                 }
             },
-            [outputView.buffer]
+            [transferBuffer]
         );
 
         console.log(`[worker] Page ${pageIndex} done — ${outWidth}×${outHeight}`);
