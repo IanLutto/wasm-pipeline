@@ -131,8 +131,9 @@ console.log('[worker] Classic worker loaded. Booting OpenCV.js...');
 
 importScripts('../modules/deskew.js');
 importScripts('../modules/denoise.js');
+importScripts('../modules/enhance.js');
 
-console.log('[worker] Pipeline modules loaded: deskew, denoise');
+console.log('[worker] Pipeline modules loaded: deskew, denoise, enhance');
 
 // ─── OpenCV.js bootstrap ──────────────────────────────────────────────────────
 
@@ -189,6 +190,13 @@ self.onmessage = function (event) {
             if (currentMat !== srcMat) currentMat.delete();
             currentMat = result;
             console.log('[worker] Denoise stage complete');
+        }
+
+        if (options.enhance) {
+            const result = enhanceDocument(cvInstance, currentMat);
+            if (currentMat !== srcMat) currentMat.delete();
+            currentMat = result;
+            console.log('[worker] Enhance stage complete');
         }
 
         // If no stage ran, clone so outputMat is always a fresh independent Mat

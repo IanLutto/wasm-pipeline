@@ -144,6 +144,7 @@
     <div class="options">
         <label><input type="checkbox" id="optDeskew" checked> Deskew</label>
         <label><input type="checkbox" id="optDenoise" checked> Denoise</label>
+        <label><input type="checkbox" id="optEnhance" checked> Enhance</label>
         <label><input type="checkbox" id="optNoise"> Add test noise</label>
     </div>
 </div>
@@ -320,6 +321,7 @@
         const options = {
             deskew:  optDeskew.checked,
             denoise: optDenoise.checked,
+            enhance: optEnhance.checked,
         };
 
         console.log('[harness] Running pipeline with options:', options);
