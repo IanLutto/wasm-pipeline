@@ -139,6 +139,7 @@
 
     <!-- Run pipeline -->
     <button id="runBtn" disabled>▶ Run Pipeline</button>
+    <button id="pdfBtn" disabled>📄 Assemble PDF</button>
 
     <!-- Pipeline options -->
     <div class="options">
@@ -182,6 +183,10 @@
         <div class="label">After compress</div>
         <div class="value" id="statCompressedSize">—</div>
     </div>
+    <div class="stat-box">
+        <div class="label">PDF size</div>
+        <div class="value" id="statPdfSize">—</div>
+    </div>
 </div>
 
 <div class="canvas-container">
@@ -205,6 +210,7 @@
     // ── Elements ──────────────────────────────────────────────────────────────
     const mockBtn        = document.getElementById('mockBtn');
     const runBtn         = document.getElementById('runBtn');
+    const pdfBtn         = document.getElementById('pdfBtn');
     const fileInput      = document.getElementById('fileInput');
     const statusEl       = document.getElementById('status');
     const inputCanvas    = document.getElementById('inputCanvas');
@@ -372,6 +378,7 @@
             } else {
                 outputCanvas.width  = result.width;
                 outputCanvas.height = result.height;
+
                 const outputImgData = ctxOutput.createImageData(result.width, result.height);
                 outputImgData.data.set(new Uint8ClampedArray(result.rgbaArrayBuffer));
                 ctxOutput.putImageData(outputImgData, 0, 0);
@@ -400,6 +407,30 @@
                 document.getElementById('statCompression').textContent = 'Off';
             }
 
+            // Store the processed page for PDF assembly
+            window._processedPages = window._processedPages || [];
+            window._processedPages.push({
+                arrayBuffer: result.rgbaArrayBuffer,
+                width:       result.width,
+                height:      result.height
+            });
+
+            // Only enable PDF assembly if compress was on
+            // (PDF-lib needs JPEG input, not raw RGBA)
+            if (result.compressStats) {
+                window._processedPages = window._processedPages || [];
+                window._processedPages.push({
+                    arrayBuffer: result.rgbaArrayBuffer,
+                    width:       result.width,
+                    height:      result.height
+                });
+                document.getElementById('pdfBtn').disabled = false;
+                console.log(`[harness] ${window._processedPages.length} page(s) ready for PDF assembly`);
+            } else {
+                console.warn('[harness] Compress is off — page not added to PDF queue. Enable Compress to assemble PDF.');
+                document.getElementById('pdfBtn').disabled = true;
+            }
+
             setStatus(`Done in ${elapsed}ms — ${result.width}×${result.height}px`, 'success');
             console.log('[harness] Pipeline complete:', result);
 
@@ -408,6 +439,51 @@
             console.error('[harness] Pipeline error:', err);
         } finally {
             runBtn.disabled = false;
+        }
+    });
+
+    // ── PDF Assembly ──────────────────────────────────────────────────────
+    document.getElementById('pdfBtn').addEventListener('click', async () => {
+        const pages = window._processedPages;
+
+        if (!pages || pages.length === 0) {
+            setStatus('No processed pages to assemble.', 'error');
+            return;
+        }
+
+        setStatus('Assembling PDF...');
+        console.log('[harness] Assembling PDF with pages:', pages);
+        document.getElementById('pdfBtn').disabled = true;
+
+        try {
+            const result = await orchestrator.buildPdf(pages, {
+                title:  'LITES Docs Scanned Document',
+                author: 'LITES Docs EDRMS'
+            });
+
+            // Log result
+            console.log('[result]', '>>HERE');
+
+            // Update PDF size stat
+            document.getElementById('statPdfSize').textContent = `${result.sizeKB} KB`;
+
+            // Create download link
+            const blob = new Blob([result.arrayBuffer], { type: 'application/pdf' });
+            const url  = URL.createObjectURL(blob);
+            const a    = document.createElement('a');
+            a.href     = url;
+            a.download = 'lites-docs-scan.pdf';
+            a.click();
+            URL.revokeObjectURL(url);
+
+            setStatus(`PDF ready — ${result.pageCount} page(s), ${result.sizeKB}KB`, 'success');
+            console.log('[harness] PDF assembly complete:', result);
+
+        } catch (err) {
+            setStatus(`PDF Error: ${err.message}`, 'error');
+            console.error('[harness] PDF error:', err);
+        } finally {
+            document.getElementById('pdfBtn').disabled = false;
         }
     });
 </script>

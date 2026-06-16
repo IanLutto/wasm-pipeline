@@ -133,8 +133,10 @@ importScripts('../modules/deskew.js');
 importScripts('../modules/denoise.js');
 importScripts('../modules/enhance.js');
 importScripts('../modules/compress.js');
+importScripts('../modules/pdf_builder.js');
+importScripts('https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js');
 
-console.log('[worker] Pipeline modules loaded: deskew, denoise, enhance, compress');
+console.log('[worker] Pipeline modules loaded: deskew, denoise, enhance, compress, pdf_builder');
 
 // ─── OpenCV.js bootstrap ──────────────────────────────────────────────────────
 
@@ -156,6 +158,35 @@ console.log('[worker] opencv.js executed, waiting for WASM runtime...');
 
 self.onmessage = async function (event) {
     const { type, payload } = event.data;
+
+    // ── PDF Assembly ──────────────────────────────────────────────────────
+    if (type === 'BUILD_PDF') {
+        const { pages, metadata } = payload;
+
+        try {
+            console.log('[worker] Starting PDF assembly...');
+            const result = await buildPdf(pages, metadata);
+
+            self.postMessage({
+                type: 'PDF_DONE',
+                payload: {
+                    arrayBuffer: result.arrayBuffer,
+                    pageCount:   result.pageCount,
+                    sizeKB:      result.sizeKB
+                }
+            }, [result.arrayBuffer]);
+
+        } catch (err) {
+            console.error('[worker] PDF assembly error:', err);
+            self.postMessage({
+                type: 'ERROR',
+                payload: { pageIndex: -1, error: err.message }
+            });
+        }
+
+        return;
+    }
+
     if (type !== 'PROCESS_PAGE') return;
 
     const { pageIndex, rgbaArrayBuffer, width, height, options } = payload;
@@ -177,7 +208,6 @@ self.onmessage = async function (event) {
 
         // ── Pipeline stages ───────────────────────────────────────────────────
         // Each stage takes currentMat, returns a new Mat, frees the intermediate.
-        // To add a stage: copy the pattern below with your new module function.
 
         if (options.deskew) {
             const result = deskewDocument(cvInstance, currentMat);

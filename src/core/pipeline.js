@@ -76,6 +76,46 @@ export class WasmPipelineOrchestrator {
     }
 
     /**
+     * Assemble processed pages into a PDF.
+     *
+     * @param {Array}  pages    — array of { arrayBuffer, width, height }
+     * @param {object} metadata — { title, author, subject }
+     * @returns {Promise<{ arrayBuffer, pageCount, sizeKB }>}
+     */
+    buildPdf(pages, metadata = {}) {
+        return new Promise((resolve, reject) => {
+
+            const handleMessage = (event) => {
+                const { type, payload } = event.data;
+
+                if (type === 'PDF_DONE') {
+                    this.worker.removeEventListener('message', handleMessage);
+                    resolve(payload);
+                } else if (type === 'ERROR' && payload.pageIndex === -1) {
+                    this.worker.removeEventListener('message', handleMessage);
+                    reject(new Error(payload.error));
+                }
+            };
+
+            this.worker.addEventListener('message', handleMessage);
+
+            // Copy each page buffer rather than transferring —
+            // buffers may already be detached from the previous postMessage transfer
+            // during processPage(). Copying avoids the duplicate/detached buffer error.
+            const safePages = pages.map(p => ({
+                arrayBuffer: p.arrayBuffer.slice(0), // slice(0) = fresh copy
+                width:       p.width,
+                height:      p.height
+            }));
+
+            this.worker.postMessage(
+                { type: 'BUILD_PDF', payload: { pages: safePages, metadata } }
+                // No transferables — we copied instead
+            );
+        });
+    }
+
+    /**
      * Terminate the worker when no longer needed.
      * Call this when the scan session is complete.
      */
